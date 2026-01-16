@@ -1,0 +1,6 @@
+fastapi
+uvicorn
+wordcloud
+matplotlib
+nltk
+pymupdf

@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.DS_Store
+.env
+venv/
+.idea/
+.vscode/
+static/wordcloud_*.svg
+static/wordcloud_*.png
+analysis_config.json

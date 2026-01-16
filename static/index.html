@@ -1,0 +1,1737 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Researcher</title>
+    <!-- Use marked from CDN for markdown rendering -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            height: 100vh;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            overflow: hidden;
+        }
+
+        /* Sidebar Styles */
+        #sidebar {
+            width: 300px;
+            background-color: #f5f5f7;
+            border-right: 1px solid #d1d1d6;
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+        }
+
+        #sidebar-header {
+            padding: 10px;
+            font-weight: bold;
+            border-bottom: 1px solid #d1d1d6;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        #view-switcher {
+            display: flex;
+            background: #e0e0e0;
+            border-radius: 6px;
+            padding: 2px;
+        }
+
+        .view-btn {
+            flex: 1;
+            border: none;
+            background: transparent;
+            padding: 4px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+
+        .view-btn.active {
+            background: white;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            font-weight: 500;
+        }
+
+        #search-input {
+            width: 100%;
+            padding: 6px 10px;
+            border: 1px solid #d1d1d6;
+            border-radius: 6px;
+            box-sizing: border-box;
+            font-size: 14px;
+        }
+
+        /* File Tree */
+        #file-tree {
+            overflow-y: auto;
+            flex-grow: 1;
+            display: none;
+            /* Toggled */
+        }
+
+        /* Bucket List */
+        #bucket-list {
+            overflow-y: auto;
+            flex-grow: 1;
+            display: none;
+            /* Toggled */
+            padding-top: 5px;
+        }
+
+        .bucket-item {
+            padding: 6px 12px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .bucket-item:hover {
+            background-color: #e5e5ea;
+        }
+
+        .bucket-item.active {
+            background-color: #007aff;
+            color: white;
+        }
+
+        .bucket-item.drop-target {
+            background-color: #d1e7ff;
+            /* Highlight on drag over */
+            border: 2px dashed #007aff;
+        }
+
+        .bucket-name {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        #new-bucket-form {
+            padding: 10px;
+            border-top: 1px solid #d1d1d6;
+            display: flex;
+            gap: 5px;
+        }
+
+        #new-bucket-input {
+            flex-grow: 1;
+            padding: 4px;
+            border-radius: 4px;
+            border: 1px solid #ccc;
+        }
+
+        /* Main Content */
+        #main-content {
+            flex-grow: 1;
+            background-color: #fff;
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        #split-container {
+            flex-grow: 1;
+            display: flex;
+            overflow: hidden;
+        }
+
+        /* Database View (Table) */
+        #db-view-container {
+            flex-grow: 1;
+            /* Default to full width */
+            overflow-y: auto;
+            padding: 0;
+            display: none;
+            /* Toggled */
+            border-right: 1px solid #d1d1d6;
+            transition: width 0.3s ease, flex-grow 0.3s ease;
+        }
+
+        #db-view-container.compact {
+            flex-grow: 0;
+            width: 300px;
+            min-width: 250px;
+        }
+
+        #db-header-controls {
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+            display: none;
+            /* Only show in compact mode */
+            justify-content: space-between;
+            align-items: center;
+            background: #f9f9f9;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+        }
+
+        th,
+        td {
+            text-align: left;
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+        }
+
+        th {
+            font-weight: 600;
+            color: #555;
+            background: white;
+            position: sticky;
+            top: 0;
+            z-index: 1;
+        }
+
+        /* Compact Mode Styling */
+        #db-view-container.compact th.hide-compact,
+        #db-view-container.compact td.hide-compact {
+            display: none;
+        }
+
+        #db-view-container.compact th {
+            padding: 8px 10px;
+        }
+
+        tr.doc-row {
+            cursor: pointer;
+        }
+
+        tr.doc-row:hover {
+            background-color: #f9f9f9;
+        }
+
+        tr.doc-row.selected {
+            background-color: #e3f2fd;
+            border-left: 3px solid #007aff;
+        }
+
+        tr.doc-row.dragging {
+            opacity: 0.5;
+            background-color: #e0e0e0;
+        }
+
+        .star-btn {
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-size: 16px;
+            color: #ccc;
+            padding: 0;
+            transition: color 0.1s;
+        }
+
+        .star-btn.active {
+            color: #ffcc00;
+            /* Gold */
+        }
+
+        .star-btn:hover {
+            transform: scale(1.1);
+        }
+
+        /* Existing Styles for File View */
+        #toolbar {
+            height: 40px;
+            border-bottom: 1px solid #e0e0e0;
+            display: none;
+            /* Show when file is selected */
+            align-items: center;
+            padding: 0 10px;
+            background-color: #f9f9f9;
+            flex-shrink: 0;
+        }
+
+        #content-area {
+            flex-grow: 1;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            /* Flex for resizer/analysis pane */
+            display: none;
+            /* Hidden by default until file open */
+        }
+
+        #file-view-container {
+            width: 50%;
+            flex-shrink: 0;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid #d1d1d6;
+            background: #fff;
+        }
+
+        #preview-toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 10px;
+            border-bottom: 1px solid #d1d1d6;
+            background-color: #f0f0f5;
+            flex-shrink: 0;
+            height: 40px;
+            box-sizing: border-box;
+        }
+
+        #preview-content {
+            flex-grow: 1;
+            overflow: auto;
+            position: relative;
+        }
+
+        #resizer {
+            width: 5px;
+            cursor: col-resize;
+            background-color: #d1d1d6;
+            flex-shrink: 0;
+            transition: background-color 0.2s;
+            z-index: 10;
+        }
+
+        #resizer:hover,
+        #resizer.resizing {
+            background-color: #007aff;
+        }
+
+        #analysis-pane {
+            width: 50%;
+            flex-shrink: 0;
+            background-color: #fafafa;
+            border-left: 1px solid #d1d1d6;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-sizing: border-box;
+        }
+
+        iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+            display: none;
+        }
+
+        #markdown-container {
+            padding: 40px;
+            max-width: 800px;
+            margin: 0 auto;
+            line-height: 1.6;
+            display: none;
+        }
+
+        #markdown-raw {
+            width: 100%;
+            height: 100%;
+            box-sizing: border-box;
+            padding: 20px;
+            border: none;
+            resize: none;
+            font-family: monospace;
+            display: none;
+        }
+
+        /* Tree Nodes (Folder View) */
+        .tree-node {
+            padding: 4px 8px;
+            cursor: pointer;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            user-select: none;
+            border: 1px solid transparent;
+        }
+
+        .tree-node:hover {
+            background-color: #e5e5ea;
+        }
+
+        .tree-node.selected {
+            background-color: #007aff;
+            color: white;
+        }
+
+        .folder-content {
+            padding-left: 20px;
+            display: none;
+        }
+
+        .folder-content.open {
+            display: block;
+        }
+
+        .icon {
+            display: inline-block;
+            width: 16px;
+            text-align: center;
+            margin-right: 4px;
+        }
+
+        /* Toggle Button Style */
+        .toggle-btn {
+            background: #e0e0e0;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            padding: 4px 8px;
+            cursor: pointer;
+            font-size: 0.9em;
+        }
+
+        .toggle-btn.active {
+            background: #007aff;
+            color: white;
+            border-color: #0069d9;
+        }
+
+
+        /* Analysis Toolbar */
+        #analysis-toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 10px;
+            border-bottom: 1px solid #d1d1d6;
+            background-color: #f0f0f5;
+            flex-shrink: 0;
+        }
+
+        .layout-group {
+            display: flex;
+            gap: 2px;
+        }
+
+        .layout-btn {
+            background: #fff;
+            border: 1px solid #ccc;
+            padding: 4px 8px;
+            cursor: pointer;
+            font-size: 0.85em;
+        }
+
+        .layout-btn:first-child {
+            border-top-left-radius: 4px;
+            border-bottom-left-radius: 4px;
+        }
+
+        .layout-btn:last-child {
+            border-top-right-radius: 4px;
+            border-bottom-right-radius: 4px;
+        }
+
+        .layout-btn.active {
+            background: #007aff;
+            color: white;
+            border-color: #0069d9;
+        }
+
+        #tab-header-container {
+            display: none;
+            background: #f0f0f5;
+            border-bottom: 1px solid #d1d1d6;
+            padding: 0 10px;
+            flex-shrink: 0;
+        }
+
+        .tab-btn {
+            padding: 8px 12px;
+            cursor: pointer;
+            border: 1px solid transparent;
+            border-bottom: none;
+            background: transparent;
+            font-size: 0.9em;
+            margin-bottom: -1px;
+        }
+
+        .tab-btn.active {
+            background: #fafafa;
+            border-color: #d1d1d6;
+            border-bottom-color: #fafafa;
+            font-weight: bold;
+            color: #007aff;
+        }
+
+        #analysis-results {
+            display: none;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            display: flex;
+        }
+
+        .analysis-section {
+            overflow-y: auto;
+            padding: 10px;
+            box-sizing: border-box;
+            flex: 1;
+        }
+
+        #analysis-top-half {
+            display: none;
+            border-bottom: 1px solid #d1d1d6;
+        }
+
+        #analysis-bottom-half {
+            flex: 1;
+        }
+
+        /* Layout Modes */
+        .layout-stack {
+            flex-direction: column;
+        }
+
+        .layout-row {
+            flex-direction: row;
+        }
+
+        .layout-row #analysis-top-half {
+            border-bottom: none;
+            border-right: 1px solid #d1d1d6;
+        }
+
+        .layout-tabs {
+            flex-direction: column;
+        }
+
+        .layout-tabs .analysis-section {
+            display: none !important;
+        }
+
+        .layout-tabs .analysis-section.tab-visible {
+            display: block !important;
+        }
+
+        .freq-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 20px;
+            font-size: 0.9em;
+        }
+
+        .freq-table th,
+        .freq-table td {
+            border: 1px solid #ddd;
+            padding: 6px;
+            text-align: left;
+        }
+
+        #wordcloud-container svg {
+            width: 100%;
+            height: auto;
+        }
+
+        #empty-state {
+            color: #8e8e93;
+            text-align: center;
+            margin-top: 100px;
+            display: none;
+            /* Handle visibility in JS */
+        }
+
+        /* Context Menu */
+        #context-menu {
+            position: fixed;
+            z-index: 10000;
+            background: white;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+            padding: 5px 0;
+            display: none;
+            min-width: 180px;
+            font-size: 14px;
+        }
+
+        .context-menu-item {
+            padding: 8px 15px;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: relative;
+        }
+
+        .context-menu-item:hover {
+            background-color: #007aff;
+            color: white;
+        }
+
+        .context-menu-separator {
+            height: 1px;
+            background-color: #e0e0e0;
+            margin: 5px 0;
+        }
+
+        /* Submenu */
+        .submenu {
+            display: none;
+            position: absolute;
+            left: 100%;
+            top: 0;
+            background: white;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+            min-width: 180px;
+            color: black;
+            /* Reset color */
+        }
+
+        .context-menu-item:hover>.submenu {
+            display: block;
+        }
+
+        /* Modal Styles */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 20000;
+        }
+
+        .modal-content {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 5px 20px rgba(0, 0, 0, 0.2);
+            width: 300px;
+            max-width: 90%;
+            text-align: center;
+        }
+
+        .modal-title {
+            font-weight: bold;
+            margin-bottom: 10px;
+            font-size: 1.1em;
+        }
+
+        .modal-message {
+            margin-bottom: 20px;
+            color: #555;
+            font-size: 0.95em;
+        }
+
+        .modal-buttons {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .modal-btn {
+            padding: 8px 16px;
+            border-radius: 4px;
+            border: none;
+            cursor: pointer;
+            font-size: 0.9em;
+        }
+
+        .modal-btn.cancel {
+            background: #e0e0e0;
+            color: #333;
+        }
+
+        .modal-btn.confirm {
+            background: #007aff;
+            color: white;
+        }
+
+        .modal-btn.confirm.destructive {
+            background: #ff3b30;
+        }
+    </style>
+</head>
+
+<body>
+    <!-- Context Menu Structure -->
+    <div id="context-menu">
+        <div class="context-menu-item has-submenu">
+            <span>Move contents to...</span>
+            <span>▸</span>
+            <div class="submenu" id="move-contents-submenu">
+                <!-- Populated dynamically -->
+            </div>
+        </div>
+        <div class="context-menu-separator"></div>
+        <div class="context-menu-item" id="ctx-delete-bucket">
+            <span>Delete bucket</span>
+            <span>🗑️</span>
+        </div>
+    </div>
+
+    <!-- Confirmation Modal -->
+    <div id="confirm-modal" class="modal-overlay">
+        <div class="modal-content">
+            <div id="modal-title" class="modal-title">Confirm</div>
+            <div id="modal-message" class="modal-message">Are you sure?</div>
+            <div class="modal-buttons">
+                <button id="modal-cancel" class="modal-btn cancel">Cancel</button>
+                <button id="modal-confirm" class="modal-btn confirm">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+
+
+    <div id="sidebar">
+        <div id="sidebar-header">
+            <span>Researcher</span>
+            <div id="view-switcher">
+                <button class="view-btn active" data-view="db">Database</button>
+                <button class="view-btn" data-view="folder">Folders</button>
+            </div>
+            <input type="text" id="search-input" placeholder="Search files...">
+        </div>
+
+        <!-- Folder View -->
+        <div id="file-tree"></div>
+
+        <!-- DB View -->
+        <div id="bucket-list">
+            <!-- System Buckets -->
+            <div class="bucket-item active" data-bucket="all" onclick="selectBucket('all')">
+                <span class="bucket-name">📑 All Papers</span>
+                <span id="count-all"></span>
+            </div>
+            <div class="bucket-item" data-bucket="inbox" onclick="selectBucket('inbox')">
+                <span class="bucket-name">📥 Inbox</span>
+                <span id="count-inbox"></span>
+            </div>
+            <div class="bucket-item" data-bucket="favorites" onclick="selectBucket('favorites')">
+                <span class="bucket-name">⭐ Favorites</span>
+                <span id="count-favorites"></span>
+            </div>
+            <div class="bucket-item" data-bucket="bin" onclick="selectBucket('bin')">
+                <span class="bucket-name">🗑️ Bin</span>
+                <span id="count-bin"></span>
+            </div>
+
+            <hr style="border: 0; border-top: 1px solid #ddd; margin: 5px 0;">
+            <div style="padding: 5px 12px; font-size: 0.8em; color: #666; font-weight: bold;">MY BUCKETS</div>
+
+            <div id="custom-buckets"></div>
+        </div>
+
+        <div id="new-bucket-form" style="display:none;"> <!-- Only visible in DB view -->
+            <input type="text" id="new-bucket-input" placeholder="New Bucket Name">
+            <button id="add-bucket-btn" class="toggle-btn">+</button>
+        </div>
+    </div>
+
+    <div id="main-content">
+        <!-- Global Toolbar Removed -->
+
+        <div id="split-container">
+            <!-- Database List View -->
+            <div id="db-view-container">
+                <div id="db-header-controls">
+                    <span id="expanded-title" style="font-weight:bold; font-size:0.9em;">Documents</span>
+                    <button id="expand-db-btn" class="toggle-btn" style="font-size:0.8em;">Expand »</button>
+                </div>
+                <table id="doc-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 30px;"></th> <!-- Star -->
+                            <th>Title</th>
+                            <th class="hide-compact">Filename</th>
+                            <th class="hide-compact">Date</th>
+                        </tr>
+                    </thead>
+                    <tbody id="doc-table-body">
+                        <!-- Rows -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- File Content View -->
+            <div id="content-area">
+                <div id="file-view-container">
+                    <div id="preview-toolbar">
+                        <span style="font-weight:bold; font-size:0.9em;">Document</span>
+                        <div style="display:flex; gap: 5px; align-items: center;">
+                            <button id="render-toggle" class="toggle-btn active"
+                                style="font-size:0.8em; padding: 2px 8px; display:none;">Render MD</button>
+                            <button id="expand-preview-btn" class="layout-btn" title="Expand">⤢</button>
+                        </div>
+                    </div>
+                    <div id="preview-content">
+                        <div id="empty-state">Select a file to view</div>
+                        <iframe id="pdf-viewer"></iframe>
+                        <div id="markdown-container"></div>
+                        <textarea id="markdown-raw" readonly></textarea>
+                    </div>
+                </div>
+
+                <div id="resizer"></div>
+
+                <div id="analysis-pane">
+                    <div id="analysis-toolbar">
+                        <span style="font-weight:bold; font-size:0.9em;">Analysis</span>
+                        <div style="display:flex; gap: 5px; align-items: center;">
+                            <div class="layout-group" id="layout-switcher">
+                                <button class="layout-btn active" data-layout="stack" title="Stacked">Stack</button>
+                                <button class="layout-btn" data-layout="row" title="Side-by-Side">Row</button>
+                                <button class="layout-btn" data-layout="tabs" title="Tabs">Tabs</button>
+                            </div>
+                            <button id="expand-analysis-btn" class="layout-btn" title="Expand">⤢</button>
+                        </div>
+                    </div>
+
+                    <div id="tab-header-container">
+                        <button class="tab-btn active" data-tab="analysis">Document</button>
+                        <button class="tab-btn" data-tab="wordcloud">Word Cloud</button>
+                    </div>
+
+                    <div id="analysis-loading" style="display:none; text-align:center; padding: 20px; color: #666;">
+                        Analyzing text...
+                    </div>
+
+                    <div id="analysis-results">
+                        <!-- Top Half: Document Analysis -->
+                        <div id="analysis-top-half"
+                            style="display:none; flex-direction:column; border-bottom: 1px solid #d1d1d6; flex:1; overflow:hidden;">
+                            <!-- Fixed Header -->
+                            <div
+                                style="display:flex; justify-content:space-between; align-items:center; padding: 8px 10px; background: #fafafa; border-bottom: 1px solid #eee; flex-shrink: 0;">
+                                <h4 style="margin:0; font-size: 0.95em;">Analysis Document</h4>
+                                <button id="analysis-render-toggle" class="toggle-btn active"
+                                    style="font-size: 0.75em; padding: 2px 8px;">Raw</button>
+                            </div>
+                            <!-- Scrolling Content -->
+                            <div style="overflow-y: auto; flex: 1; padding: 15px;">
+                                <div id="analysis-text-container"></div>
+                                <textarea id="analysis-text-raw" readonly
+                                    style="width:100%; height:100%; box-sizing:border-box; padding:10px; border:1px solid #ddd; resize:none; display:none;"></textarea>
+                            </div>
+                        </div>
+
+                        <!-- Bottom Half: Word Cloud -->
+                        <div id="analysis-bottom-half" class="analysis-section">
+                            <div id="wordcloud-container"></div>
+                            <h4>Top Words</h4>
+                            <table class="freq-table" id="freq-table">
+                                <thead>
+                                    <tr>
+                                        <th>Word</th>
+                                        <th>Freq</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="freq-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div id="analysis-empty" style="text-align: center; color: #999; margin-top: 50px;">
+                        Select a document to see word analysis.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- State ---
+        let currentView = 'db';
+        let currentBucket = 'all';
+        let currentLayout = 'stack';
+        let activeTab = 'analysis';
+
+        let customBuckets = [];
+        let bucketCounts = { all: 0, inbox: 0, favorites: 0, bin: 0, custom: {} };
+        let documents = []; // Array of docs
+        let displayedDocuments = []; // Filtered/Sorted docs currently in table
+        let selectedDocIndex = -1; // For keyboard nav
+
+        // --- Elements ---
+        const viewSwitcher = document.getElementById('view-switcher');
+        const fileTreeEl = document.getElementById('file-tree');
+        const bucketListEl = document.getElementById('bucket-list');
+        const newBucketForm = document.getElementById('new-bucket-form');
+        const dbViewContainer = document.getElementById('db-view-container');
+        const contentAreaEl = document.getElementById('content-area');
+        // toolbarEl Removed
+        const renderToggleBtn = document.getElementById('render-toggle'); // Moved to preview toolbar
+
+        const docTableBody = document.getElementById('doc-table-body');
+        const customBucketsEl = document.getElementById('custom-buckets');
+        const newBucketInput = document.getElementById('new-bucket-input');
+        const addBucketBtn = document.getElementById('add-bucket-btn');
+        const searchInputEl = document.getElementById('search-input');
+        const expandDbBtn = document.getElementById('expand-db-btn');
+        const dbHeaderControls = document.getElementById('db-header-controls');
+
+        const pdfViewerEl = document.getElementById('pdf-viewer');
+        const mdContainerEl = document.getElementById('markdown-container');
+        const mdRawEl = document.getElementById('markdown-raw');
+
+        const fileViewContainer = document.getElementById('file-view-container');
+        const analysisPane = document.getElementById('analysis-pane');
+        const resizerEl = document.getElementById('resizer');
+        const expandPreviewBtn = document.getElementById('expand-preview-btn');
+        const expandAnalysisBtn = document.getElementById('expand-analysis-btn');
+
+        // --- Initialization ---
+        init();
+
+        async function init() {
+            setupEventListeners();
+            await loadBuckets();
+            await loadDocuments();
+            switchView('db');
+            fetchStructure();
+            initResizer();
+        }
+
+        function setupEventListeners() {
+            viewSwitcher.addEventListener('click', (e) => {
+                if (e.target.classList.contains('view-btn')) {
+                    switchView(e.target.dataset.view);
+                }
+            });
+
+            addBucketBtn.addEventListener('click', createBucket);
+
+            newBucketInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    createBucket();
+                }
+            });
+
+            searchInputEl.addEventListener('input', (e) => {
+                const query = e.target.value.toLowerCase().trim();
+                if (currentView === 'db') {
+                    renderDocTable(query);
+                } else {
+                    filterTree(query);
+                }
+            });
+
+            document.getElementById('layout-switcher').addEventListener('click', (e) => {
+                let target = e.target;
+                if (!target.classList.contains('layout-btn')) target = target.closest('.layout-btn');
+                if (target) setLayout(target.dataset.layout);
+            });
+            document.getElementById('tab-header-container').addEventListener('click', (e) => {
+                if (e.target.classList.contains('tab-btn')) setTab(e.target.dataset.tab);
+            });
+
+            setupBucketDragDrop();
+
+            // Expand Button
+            expandDbBtn.addEventListener('click', expandDatabaseView);
+
+            // Keyboard Navigation
+            document.addEventListener('keydown', (e) => {
+                if (currentView !== 'db') return;
+                // Allow typing in inputs
+                if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+
+                if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    selectNextDoc(1);
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    selectNextDoc(-1);
+                }
+            });
+
+            // Maximize Buttons
+            expandPreviewBtn.addEventListener('click', () => toggleMaximize('preview'));
+            expandAnalysisBtn.addEventListener('click', () => toggleMaximize('analysis'));
+
+            renderToggleBtn.addEventListener('click', () => {
+                const isRaw = mdRawEl.style.display === 'block';
+                if (isRaw) {
+                    mdRawEl.style.display = 'none';
+                    mdContainerEl.style.display = 'block';
+                    renderToggleBtn.textContent = 'Raw MD';
+                    renderToggleBtn.classList.add('active');
+                } else {
+                    mdRawEl.style.display = 'block';
+                    mdContainerEl.style.display = 'none';
+                    renderToggleBtn.textContent = 'Rendered';
+                    renderToggleBtn.classList.remove('active');
+                }
+            });
+
+            // Analysis Render Toggle
+            const analysisRenderToggle = document.getElementById('analysis-render-toggle');
+            const analysisTextContainer = document.getElementById('analysis-text-container');
+            const analysisTextRaw = document.getElementById('analysis-text-raw');
+
+            if (analysisRenderToggle) {
+                analysisRenderToggle.addEventListener('click', () => {
+                    const isRaw = analysisTextRaw.style.display === 'block';
+                    if (isRaw) {
+                        analysisTextRaw.style.display = 'none';
+                        analysisTextContainer.style.display = 'block';
+                        analysisRenderToggle.textContent = 'Raw';
+                        analysisRenderToggle.classList.add('active');
+                    } else {
+                        analysisTextRaw.style.display = 'block';
+                        analysisTextContainer.style.display = 'none';
+                        analysisRenderToggle.textContent = 'Rendered';
+                        analysisRenderToggle.classList.remove('active');
+                    }
+                });
+            }
+        }
+
+        // --- View Logic ---
+        function switchView(view) {
+            currentView = view;
+
+            document.querySelectorAll('.view-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.view === view);
+            });
+
+            if (view === 'db') {
+                fileTreeEl.style.display = 'none';
+                bucketListEl.style.display = 'block';
+                newBucketForm.style.display = 'flex';
+
+                dbViewContainer.style.display = 'block';
+                expandDatabaseView(); // Start expanded
+
+            } else {
+                fileTreeEl.style.display = 'block';
+                bucketListEl.style.display = 'none';
+                newBucketForm.style.display = 'none';
+
+                dbViewContainer.style.display = 'none';
+                contentAreaEl.style.display = 'flex';
+                // toolbarEl was removed
+            }
+        }
+
+        function expandDatabaseView() {
+            dbViewContainer.classList.remove('compact');
+            dbViewContainer.style.flexGrow = '1';
+            contentAreaEl.style.display = 'none';
+            dbHeaderControls.style.display = 'none';
+            // toolbarEl removed
+        }
+
+        function collapseDatabaseView() {
+            dbViewContainer.classList.add('compact');
+            dbViewContainer.style.flexGrow = '0';
+            contentAreaEl.style.display = 'flex';
+            dbHeaderControls.style.display = 'flex';
+        }
+
+        // --- Maximize Logic ---
+        let lastLeftWidth = '50%';
+        let lastRightWidth = '50%';
+        let maximizedState = null; // 'preview', 'analysis', or null
+
+        function toggleMaximize(side) {
+            if (maximizedState === side) {
+                // Restore
+                fileViewContainer.style.width = lastLeftWidth;
+                fileViewContainer.style.display = 'flex';
+                analysisPane.style.width = lastRightWidth;
+                analysisPane.style.display = 'flex';
+                resizerEl.style.display = 'block';
+
+                expandPreviewBtn.textContent = '⤢';
+                expandPreviewBtn.title = 'Expand';
+                expandAnalysisBtn.textContent = '⤢';
+                expandAnalysisBtn.title = 'Expand';
+                maximizedState = null;
+            } else {
+                // Save current state if not already maximized
+                if (maximizedState === null) {
+                    lastLeftWidth = fileViewContainer.style.width || '50%';
+                    lastRightWidth = analysisPane.style.width || '50%';
+                }
+
+                if (side === 'preview') {
+                    fileViewContainer.style.width = '100%';
+                    fileViewContainer.style.display = 'flex';
+                    analysisPane.style.display = 'none';
+                    resizerEl.style.display = 'none';
+
+                    expandPreviewBtn.textContent = '⤡'; // Contract
+                    expandPreviewBtn.title = 'Restore';
+                } else { // analysis
+                    analysisPane.style.width = '100%';
+                    analysisPane.style.display = 'flex';
+                    fileViewContainer.style.display = 'none';
+                    resizerEl.style.display = 'none';
+
+                    expandAnalysisBtn.textContent = '⤡';
+                    expandAnalysisBtn.title = 'Restore';
+                }
+                maximizedState = side;
+            }
+        }
+
+        // --- Buckets & Database ---
+
+        async function loadBuckets() {
+            const [res, countsRes] = await Promise.all([
+                fetch('/api/db/buckets'),
+                fetch('/api/db/counts')
+            ]);
+            customBuckets = await res.json();
+            if (countsRes.ok) {
+                bucketCounts = await countsRes.json();
+            }
+            renderBuckets();
+            updateSystemBucketCounts();
+        }
+
+        function updateSystemBucketCounts() {
+            document.getElementById('count-all').textContent = ` (${bucketCounts.all})`;
+            document.getElementById('count-inbox').textContent = ` (${bucketCounts.inbox})`;
+            document.getElementById('count-favorites').textContent = ` (${bucketCounts.favorites})`;
+            document.getElementById('count-bin').textContent = ` (${bucketCounts.bin})`;
+        }
+
+        // --- Resizer Logic ---
+        function initResizer() {
+            const resizer = document.getElementById('resizer');
+            const leftSide = document.getElementById('file-view-container');
+            const rightSide = document.getElementById('analysis-pane');
+            const container = document.getElementById('content-area');
+
+            let x = 0;
+            let leftWidth = 0;
+            let containerWidth = 0;
+
+            const mouseDownHandler = function (e) {
+                x = e.clientX;
+                leftWidth = leftSide.getBoundingClientRect().width;
+                containerWidth = container.getBoundingClientRect().width;
+
+                document.addEventListener('mousemove', mouseMoveHandler);
+                document.addEventListener('mouseup', mouseUpHandler);
+                resizer.classList.add('resizing');
+
+                // Disable pointer events on iframes to prevent event swallowing
+                document.querySelectorAll('iframe').forEach(el => el.style.pointerEvents = 'none');
+            };
+
+            const mouseMoveHandler = function (e) {
+                const dx = e.clientX - x;
+                const newLeftWidth = ((leftWidth + dx) * 100) / containerWidth;
+
+                // Constraints (10% - 90%)
+                if (newLeftWidth < 10 || newLeftWidth > 90) return;
+
+                leftSide.style.width = `${newLeftWidth}%`;
+                rightSide.style.width = `${100 - newLeftWidth}%`;
+            };
+
+            const mouseUpHandler = function () {
+                document.removeEventListener('mousemove', mouseMoveHandler);
+                document.removeEventListener('mouseup', mouseUpHandler);
+                resizer.classList.remove('resizing');
+                document.querySelectorAll('iframe').forEach(el => el.style.pointerEvents = 'auto');
+            };
+
+            resizer.addEventListener('mousedown', mouseDownHandler);
+        }
+
+        function renderBuckets() {
+            customBucketsEl.innerHTML = '';
+            customBuckets.forEach(name => {
+                const count = bucketCounts.custom[name] || 0;
+                const div = document.createElement('div');
+                div.className = 'bucket-item';
+                div.dataset.bucket = name;
+                div.innerHTML = `<span class="bucket-name">📁 ${name} (${count})</span>`;
+                div.onclick = () => selectBucket(name);
+
+                // Context Menu
+                div.addEventListener('contextmenu', (e) => showContextMenu(e, name));
+
+                setupDropZone(div);
+                customBucketsEl.appendChild(div);
+            });
+
+            document.querySelectorAll('#bucket-list > .bucket-item').forEach(el => setupDropZone(el));
+        }
+
+        async function createBucket() {
+            const name = newBucketInput.value.trim();
+            if (!name) return;
+            const res = await fetch('/api/db/buckets', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name })
+            });
+            if (res.ok) {
+                newBucketInput.value = '';
+                loadBuckets();
+            } else {
+                alert('Error creating bucket');
+            }
+        }
+
+        async function selectBucket(bucket) {
+            currentBucket = bucket;
+            document.querySelectorAll('.bucket-item').forEach(el => {
+                el.classList.toggle('active', el.dataset.bucket === bucket);
+            });
+            await loadDocuments();
+        }
+
+        async function loadDocuments() {
+            const res = await fetch(`/api/db/documents?bucket=${currentBucket}`);
+            documents = await res.json();
+            renderDocTable(searchInputEl.value);
+
+            // If in split view, maybe select first? No, default behavior is wait for user.
+            selectedDocIndex = -1;
+        }
+
+        function renderDocTable(filter = '') {
+            docTableBody.innerHTML = '';
+            displayedDocuments = documents.filter(doc => {
+                if (!filter) return true;
+                const text = (doc.title + doc.pdf_path).toLowerCase();
+                return text.includes(filter.toLowerCase());
+            });
+
+            displayedDocuments.forEach((doc, index) => {
+                const tr = document.createElement('tr');
+                tr.className = 'doc-row';
+                tr.draggable = true;
+                if (index === selectedDocIndex) tr.classList.add('selected');
+
+                // Star
+                const starTd = document.createElement('td');
+                const starBtn = document.createElement('button');
+                starBtn.className = `star-btn ${doc.is_favorite ? 'active' : ''}`;
+                starBtn.innerHTML = '★';
+                starBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    toggleFavorite(doc);
+                };
+                starTd.appendChild(starBtn);
+                tr.appendChild(starTd);
+
+                // Title
+                const titleTd = document.createElement('td');
+                titleTd.textContent = doc.title || doc.pdf_path;
+                tr.appendChild(titleTd);
+
+                // Filename
+                const fileTd = document.createElement('td');
+                fileTd.className = 'hide-compact';
+                fileTd.textContent = doc.pdf_path;
+                titleTd.style.color = '#666';
+                titleTd.style.fontSize = '0.9em';
+                tr.appendChild(fileTd);
+
+                // Date
+                const dateTd = document.createElement('td');
+                dateTd.className = 'hide-compact';
+                dateTd.textContent = doc.created_at ? new Date(doc.created_at).toLocaleDateString() : '-';
+                tr.appendChild(dateTd);
+
+                // Click
+                tr.onclick = () => {
+                    selectDocByIndex(index);
+                };
+
+                // Drag Events
+                tr.addEventListener('dragstart', (e) => {
+                    e.dataTransfer.setData('application/json', JSON.stringify({ id: doc.id }));
+                    tr.classList.add('dragging');
+                });
+                tr.addEventListener('dragend', () => tr.classList.remove('dragging'));
+
+                docTableBody.appendChild(tr);
+            });
+        }
+
+        function selectDocByIndex(index) {
+            if (index < 0 || index >= displayedDocuments.length) return;
+
+            selectedDocIndex = index;
+
+            // Visual highlight
+            const rows = docTableBody.querySelectorAll('.doc-row');
+            rows.forEach(r => r.classList.remove('selected'));
+            if (rows[index]) {
+                rows[index].classList.add('selected');
+                rows[index].scrollIntoView({ block: 'nearest' });
+            }
+
+            const doc = displayedDocuments[index];
+            collapseDatabaseView(); // Switch to split mode
+            openDocument(doc);
+        }
+
+        function selectNextDoc(direction) {
+            let newIndex = selectedDocIndex + direction;
+            if (newIndex < 0) newIndex = 0;
+            if (newIndex >= displayedDocuments.length) newIndex = displayedDocuments.length - 1;
+
+            // Don't re-select if same, unless it's -1 (nothing selected)
+            if (newIndex !== selectedDocIndex || selectedDocIndex === -1) {
+                selectDocByIndex(newIndex);
+            }
+        }
+
+        async function toggleFavorite(doc) {
+            const newStatus = !doc.is_favorite;
+            const res = await fetch('/api/db/favorite', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ doc_id: doc.id, is_favorite: newStatus })
+            });
+
+            if (res.ok) {
+                doc.is_favorite = newStatus;
+                if (currentBucket === 'favorites' && !newStatus) {
+                    loadDocuments();
+                } else {
+                    renderDocTable(searchInputEl.value);
+                }
+                loadBuckets();
+            }
+        }
+
+        function openDocument(doc) {
+            // Document View Logic
+            document.getElementById('empty-state').style.display = 'none';
+            pdfViewerEl.style.display = 'none';
+            mdContainerEl.style.display = 'none';
+            mdRawEl.style.display = 'none';
+            renderToggleBtn.style.display = 'none';
+
+            // Only show render toggle for MD? Actually PDF needs analysis too.
+            // Let's assume PDF for DB view docs.
+
+            if (doc.pdf_path) {
+                pdfViewerEl.style.display = 'block';
+                pdfViewerEl.src = `/files/${doc.pdf_path}`;
+                document.getElementById('analysis-pane').style.display = 'flex';
+                runAnalysis(doc.pdf_path); // Use path for analysis lookup
+            } else {
+                // Should Not Happen for PDF DB
+            }
+        }
+
+        // --- Drag and Drop Logic --- (Same as before)
+        function setupBucketDragDrop() {
+            // Reuse logic locally if possible or just redefine
+            // Setup system buckets drop zones
+            document.querySelectorAll('#bucket-list > .bucket-item').forEach(el => setupDropZone(el));
+        }
+
+        function setupDropZone(el) {
+            el.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                el.classList.add('drop-target');
+            });
+
+            el.addEventListener('dragleave', () => {
+                el.classList.remove('drop-target');
+            });
+
+            el.addEventListener('drop', async (e) => {
+                e.preventDefault();
+                el.classList.remove('drop-target');
+                const data = e.dataTransfer.getData('application/json');
+                if (!data) return;
+                const { id } = JSON.parse(data);
+                const targetBucket = el.dataset.bucket;
+
+                if (targetBucket === 'favorites') {
+                    await fetch('/api/db/favorite', {
+                        method: 'POST',
+                        body: JSON.stringify({ doc_id: id, is_favorite: true }),
+                        headers: { 'Content-Type': 'application/json' }
+                    });
+                    if (currentBucket === 'favorites') loadDocuments();
+                    loadBuckets();
+                } else {
+                    await moveDocument(id, targetBucket);
+                }
+            });
+        }
+
+        async function moveDocument(docId, bucket) {
+            const res = await fetch('/api/db/move', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ doc_id: docId, bucket: bucket })
+            });
+
+            if (res.ok) {
+                const doc = documents.find(d => d.id === docId);
+                if (bucket === 'bin') {
+                    documents = documents.filter(d => d.id !== docId);
+                    renderDocTable(searchInputEl.value);
+                } else if (currentBucket !== 'all' && currentBucket !== bucket) {
+                    documents = documents.filter(d => d.id !== docId);
+                    renderDocTable(searchInputEl.value);
+                }
+                loadBuckets();
+            }
+        }
+
+        // --- Existing Functions (repurposed) ---
+
+        async function fetchStructure() {
+            try {
+                const response = await fetch('/api/structure');
+                const data = await response.json();
+                renderTree(data, fileTreeEl);
+            } catch (error) {
+                console.error(error);
+            }
+        }
+
+        function renderTree(node, container) {
+            container.innerHTML = '';
+            if (node.path === ".") {
+                if (node.children) node.children.forEach(child => createNodeElement(child, container));
+            } else {
+                createNodeElement(node, container);
+            }
+        }
+
+        function createNodeElement(node, parentEl) {
+            const wrapper = document.createElement('div');
+            wrapper.className = 'node-wrapper';
+
+            const header = document.createElement('div');
+            header.className = 'tree-node';
+            header.dataset.path = node.path;
+            header.dataset.name = node.name.toLowerCase();
+
+            const icon = document.createElement('span');
+            icon.className = 'icon';
+
+            if (node.type === 'directory') {
+                icon.textContent = '📁';
+                header.textContent = node.name;
+                header.prepend(icon);
+                const contentContainer = document.createElement('div');
+                contentContainer.className = 'folder-content';
+                header.onclick = (e) => {
+                    e.stopPropagation();
+                    contentContainer.classList.toggle('open');
+                    icon.textContent = contentContainer.classList.contains('open') ? '📂' : '📁';
+                };
+                wrapper.appendChild(header);
+                if (node.children) node.children.forEach(child => createNodeElement(child, contentContainer));
+                wrapper.appendChild(contentContainer);
+            } else {
+                icon.textContent = node.file_type === 'pdf' ? '📄' : '📝';
+                header.textContent = node.name;
+                header.prepend(icon);
+                header.classList.add('file-node');
+                header.onclick = (e) => {
+                    e.stopPropagation();
+                    selectNode(header);
+                    loadFile(node);
+                };
+                wrapper.appendChild(header);
+            }
+            parentEl.appendChild(wrapper);
+        }
+
+        function selectNode(el) {
+            document.querySelectorAll('.tree-node.selected').forEach(n => n.classList.remove('selected'));
+            el.classList.add('selected');
+        }
+
+        async function loadFile(node) {
+            // FOLDER VIEW LOAD LOGIC
+            document.getElementById('empty-state').style.display = 'none';
+            pdfViewerEl.style.display = 'none';
+            mdContainerEl.style.display = 'none';
+            mdRawEl.style.display = 'none';
+
+            renderToggleBtn.style.display = (node.file_type !== 'pdf') ? 'block' : 'none';
+
+            if (node.file_type === 'pdf') {
+                pdfViewerEl.style.display = 'block';
+                pdfViewerEl.src = `/files/${node.path}`;
+                document.getElementById('analysis-pane').style.display = 'flex';
+                runAnalysis(node.path);
+            } else {
+                const res = await fetch(`/files/${node.path}`);
+                const text = await res.text();
+                mdRawEl.value = text;
+                mdContainerEl.innerHTML = marked.parse(text);
+                mdContainerEl.style.display = 'block';
+                // Show rendered by default
+                mdRawEl.style.display = 'none';
+                renderToggleBtn.textContent = 'Raw MD';
+
+                document.getElementById('analysis-pane').style.display = 'none';
+            }
+        }
+
+        async function runAnalysis(filePath) {
+            document.getElementById('analysis-loading').style.display = 'block';
+            document.getElementById('analysis-results').style.display = 'none';
+            document.getElementById('analysis-empty').style.display = 'none';
+
+            const res = await fetch('/api/analyze', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ file_path: filePath })
+            });
+
+            const data = await res.json();
+
+            document.getElementById('analysis-loading').style.display = 'none';
+            document.getElementById('analysis-results').style.display = 'flex';
+
+            const analysisTextContainer = document.getElementById('analysis-text-container');
+            const analysisTextRaw = document.getElementById('analysis-text-raw');
+
+            if (data.analysis_text) {
+                analysisTextRaw.value = data.analysis_text;
+                analysisTextContainer.innerHTML = marked.parse(data.analysis_text);
+                document.getElementById('analysis-top-half').style.display = 'flex';
+            } else {
+                document.getElementById('analysis-top-half').style.display = 'none';
+            }
+
+            const wcContainer = document.getElementById('wordcloud-container');
+            if (data.image_url) {
+                wcContainer.innerHTML = `<img src="${data.image_url}" style="width:100%">`;
+            } else {
+                wcContainer.innerHTML = '';
+            }
+
+            const tbody = document.getElementById('freq-tbody');
+            tbody.innerHTML = '';
+            if (data.frequencies) {
+                Object.entries(data.frequencies).slice(0, 20).forEach(([word, freq]) => {
+                    tbody.innerHTML += `<tr><td>${word}</td><td>${freq}</td></tr>`;
+                });
+            }
+        }
+
+        // Layout Helpers
+        function setLayout(layout) {
+            currentLayout = layout;
+
+            document.querySelectorAll('.layout-btn').forEach(btn =>
+                btn.classList.toggle('active', btn.dataset.layout === layout));
+
+            const results = document.getElementById('analysis-results');
+            results.className = '';
+            results.classList.add(`layout-${layout}`);
+
+            const tabHeader = document.getElementById('tab-header-container');
+            if (layout === 'tabs') {
+                tabHeader.style.display = 'flex';
+                updateTabVisibility();
+            } else {
+                tabHeader.style.display = 'none';
+                document.querySelectorAll('.analysis-section').forEach(s => s.classList.remove('tab-visible'));
+            }
+        }
+
+        function setTab(tab) {
+            activeTab = tab;
+            document.querySelectorAll('.tab-btn').forEach(btn =>
+                btn.classList.toggle('active', btn.dataset.tab === tab));
+            updateTabVisibility();
+        }
+
+        function updateTabVisibility() {
+            if (currentLayout !== 'tabs') return;
+            document.getElementById('analysis-top-half').classList.toggle('tab-visible', activeTab === 'analysis');
+            document.getElementById('analysis-bottom-half').classList.toggle('tab-visible', activeTab === 'wordcloud');
+        }
+
+        function filterTree(query) {
+            const allNodes = document.querySelectorAll('.node-wrapper');
+            if (!query) {
+                allNodes.forEach(n => n.style.display = 'block');
+                return;
+            }
+            allNodes.forEach(n => n.style.display = 'none');
+            document.querySelectorAll('.file-node').forEach(node => {
+                if (node.dataset.name.includes(query)) {
+                    let p = node.parentElement;
+                    while (p && p.id !== 'file-tree') {
+                        p.style.display = 'block';
+                        if (p.classList.contains('folder-content')) p.classList.add('open');
+                        p = p.parentElement;
+                    }
+                }
+            });
+        }
+
+        // --- Context Menu Logic ---
+        const contextMenu = document.getElementById('context-menu');
+        const moveContentsSubmenu = document.getElementById('move-contents-submenu');
+        const deleteBucketItem = document.getElementById('ctx-delete-bucket');
+        let contextMenuTargetBucket = null;
+
+        document.addEventListener('click', () => {
+            hideContextMenu();
+        });
+
+        // Prevent closing when clicking inside menu (except actions)
+        contextMenu.addEventListener('click', (e) => e.stopPropagation());
+
+        function hideContextMenu() {
+            contextMenu.style.display = 'none';
+        }
+
+        function showContextMenu(e, bucketName) {
+            e.preventDefault();
+            e.stopPropagation();
+            hideContextMenu(); // Close any existing
+
+            contextMenuTargetBucket = bucketName;
+
+            // Populate Move Submenu
+            moveContentsSubmenu.innerHTML = '';
+
+            // Targets: Inbox, Favorites, Bin? Maybe not bin. Other custom buckets.
+            const targets = ['inbox', 'favorites', 'bin'];
+            customBuckets.forEach(b => {
+                if (b !== bucketName) targets.push(b);
+            });
+
+            targets.forEach(target => {
+                const item = document.createElement('div');
+                item.className = 'context-menu-item';
+                // Label mapping
+                let label = target;
+                if (target === 'inbox') label = '📥 Inbox';
+                else if (target === 'favorites') label = '⭐ Favorites';
+                else if (target === 'bin') label = '🗑️ Bin';
+                else label = `📁 ${target}`;
+
+                item.textContent = label;
+                item.onclick = async () => {
+                    await moveBucketContentsAction(bucketName, target);
+                    hideContextMenu();
+                }
+                moveContentsSubmenu.appendChild(item);
+            });
+
+            // Delete Action
+            deleteBucketItem.onclick = async () => {
+                await deleteBucketAction(bucketName);
+                hideContextMenu();
+            }
+
+            // Position
+            contextMenu.style.left = `${e.clientX}px`;
+            contextMenu.style.top = `${e.clientY}px`;
+            contextMenu.style.display = 'block';
+        }
+
+        // --- Modal Logic ---
+        const confirmModal = document.getElementById('confirm-modal');
+        const modalTitle = document.getElementById('modal-title');
+        const modalMessage = document.getElementById('modal-message');
+        const modalCancelBtn = document.getElementById('modal-cancel');
+        const modalConfirmBtn = document.getElementById('modal-confirm');
+
+        let modalResolve = null;
+
+        function showConfirmModal(title, message, isDestructive = false) {
+            return new Promise((resolve) => {
+                modalResolve = resolve;
+                modalTitle.textContent = title;
+                modalMessage.textContent = message;
+
+                modalConfirmBtn.className = isDestructive
+                    ? 'modal-btn confirm destructive'
+                    : 'modal-btn confirm';
+
+                confirmModal.style.display = 'flex';
+            });
+        }
+
+        modalCancelBtn.onclick = () => {
+            confirmModal.style.display = 'none';
+            if (modalResolve) modalResolve(false);
+        };
+
+        modalConfirmBtn.onclick = () => {
+            confirmModal.style.display = 'none';
+            if (modalResolve) modalResolve(true);
+        };
+
+        // Click outside to cancel
+        confirmModal.onclick = (e) => {
+            if (e.target === confirmModal) {
+                confirmModal.style.display = 'none';
+                if (modalResolve) modalResolve(false);
+            }
+        };
+
+        async function moveBucketContentsAction(source, target) {
+            const confirmed = await showConfirmModal(
+                'Move Papers',
+                `Move all items from "${source}" to "${target}"?`
+            );
+            if (!confirmed) return;
+
+            const res = await fetch('/api/db/move_bucket_contents', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ source_bucket: source, target_bucket: target })
+            });
+
+            if (res.ok) {
+                // Refresh
+                await loadBuckets();
+                if (currentBucket === source || currentBucket === target) {
+                    await loadDocuments();
+                }
+            } else {
+                alert('Error moving contents');
+            }
+        }
+
+        async function deleteBucketAction(bucketName) {
+            const confirmed = await showConfirmModal(
+                'Delete Bucket',
+                `Delete bucket "${bucketName}"? Contents will be moved to Inbox.`,
+                true
+            );
+            if (!confirmed) return;
+
+            const res = await fetch(`/api/db/buckets/${bucketName}`, {
+                method: 'DELETE'
+            });
+
+            if (res.ok) {
+                if (currentBucket === bucketName) {
+                    selectBucket('inbox');
+                }
+                await loadBuckets();
+            } else {
+                alert('Error deleting bucket');
+            }
+        }
+
+    </script>
+</body>
+
+</html>
